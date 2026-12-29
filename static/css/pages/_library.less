@@ -393,6 +393,27 @@
   font-weight: 800;
 }
 
+.library-staff-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.65rem;
+  border-radius: 999px;
+  background: @accent;
+  color: #18181c;
+  font-size: 0.75rem;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+  &::before { content: "✦"; }
+}
+
+.library-card-image .library-staff-pick {
+  position: absolute;
+  bottom: 0.75rem;
+  left: 0.75rem;
+}
+
 .library-state-chip {
   position: absolute;
   top: 0.75rem;

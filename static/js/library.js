@@ -58,7 +58,8 @@
   const moderationResult = initialUrl.searchParams.get("moderation");
   try { sessionStorage.removeItem("jme-library-admin-key"); } catch (_) { /* Storage may be disabled. */ }
   const initialPage = Number.parseInt(initialUrl.searchParams.get("page") || "1", 10);
-  const initialSort = initialUrl.searchParams.get("sort") || "stars";
+  const sortKeys = ["recommended", "stars", "likes", "score", "updated", "name"];
+  const initialSort = initialUrl.searchParams.get("sort");
   const initialDirection = initialUrl.searchParams.get("direction") || "desc";
   const initialStates = (initialUrl.searchParams.get("states") || "LISTED")
     .split(",").map((value) => value.trim().toUpperCase()).filter(Boolean);
@@ -71,7 +72,7 @@
     items: [],
     query: String(initialUrl.searchParams.get("q") || "").slice(0, 100),
     author: "",
-    sort: ["stars", "likes", "score", "updated", "name"].includes(initialSort) ? initialSort : "stars",
+    sort: sortKeys.includes(initialSort) ? initialSort : "recommended",
     direction: ["asc", "desc"].includes(initialDirection) ? initialDirection : "desc",
     selectedStates: initialStates.length && initialStates.every((value) => allowedStates.has(value))
       ? Array.from(new Set(initialStates)) : ["LISTED"],
@@ -795,6 +796,12 @@
     ].join("\n");
   }
 
+  function staffPickBadge() {
+    const badge = node("span", "library-staff-pick", "Staff Pick");
+    badge.title = "Selected by the jMonkeyEngine team";
+    return badge;
+  }
+
   function renderCard(item) {
     const card = node("article", "library-card");
     if (isInactive(item)) card.classList.add("library-card--inactive");
@@ -811,6 +818,7 @@
       imageWrap.append(image);
     }
     imageWrap.append(node("span", "library-card-monogram", moduleTitle(item).slice(0, 1).toUpperCase()));
+    if (item.staffPick) imageWrap.append(staffPickBadge());
     if (state.adminSession || isInactive(item)) {
       imageWrap.append(node("span", "library-state-chip", stateLabel(item)));
     }
@@ -1368,6 +1376,29 @@
       }
       actions.append(control);
     });
+    const pick = button(item.staffPick ? "Remove Staff Pick" : "Mark as Staff Pick", "btn btn-outline", async () => {
+      const desired = !item.staffPick;
+      const controls = Array.from(actions.querySelectorAll("button")).filter(action => !action.disabled);
+      controls.forEach(action => { action.disabled = true; });
+      feedback.textContent = "Saving Staff Pick…";
+      feedback.classList.remove("library-moderation-status--error");
+      try {
+        const path = `/admin/extensions/${encodeURIComponent(item.githubRepositoryId)}/staff-pick?staffPick=${desired}`;
+        const result = await fetchJson(path, {method: "POST", admin: true});
+        if (result.staffPick !== desired) throw new Error("The server did not confirm the Staff Pick change.");
+        item.staffPick = desired;
+        pick.textContent = desired ? "Remove Staff Pick" : "Mark as Staff Pick";
+        feedback.textContent = desired ? "Staff Pick added." : "Staff Pick removed.";
+        state.moderationFeedback = {module: item.githubRepositoryId, message: feedback.textContent, error: false};
+        await loadModules();
+      } catch (error) {
+        feedback.textContent = error.message || "Could not save Staff Pick.";
+        feedback.classList.add("library-moderation-status--error");
+      } finally {
+        controls.forEach(action => { action.disabled = false; });
+      }
+    });
+    actions.append(pick);
     section.append(actions, feedback);
     return section;
   }
@@ -1981,6 +2012,7 @@
     header.append(node("h1", "", moduleTitle(item)));
     header.append(authorByline(item, "library-detail-byline"));
     const badges = node("div", "library-detail-badges");
+    if (item.staffPick) badges.append(staffPickBadge());
     badges.append(createScoreBadge(item), virusTotalIndicator(item));
     const jitPackWarning = jitPackIndicator(item);
     if (jitPackWarning) badges.append(jitPackWarning);
@@ -2160,9 +2192,9 @@
     state.page = Number.isInteger(page) && page > 0 && page <= 100001 ? page - 1 : 0;
     state.query = String(url.searchParams.get("q") || "").slice(0, 100);
     state.selectedTag = url.searchParams.get("tag") || "";
-    const sort = url.searchParams.get("sort") || "stars";
+    const sort = url.searchParams.get("sort");
     const direction = url.searchParams.get("direction") || "desc";
-    state.sort = ["stars", "likes", "score", "updated", "name"].includes(sort) ? sort : "stars";
+    state.sort = sortKeys.includes(sort) ? sort : "recommended";
     state.direction = ["asc", "desc"].includes(direction) ? direction : "desc";
     const requestedStates = (url.searchParams.get("states") || "LISTED")
       .split(",").map((value) => value.trim().toUpperCase()).filter((value) => allowedStates.has(value));

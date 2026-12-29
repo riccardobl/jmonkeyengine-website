@@ -50,11 +50,19 @@ test('artifact selection, copy, incompatible recipes and compact repository fall
         await context.route(url => url.origin !== base && url.hostname !== 'bknd01.jmonkeyengine.org', route => route.abort());
         await context.route('https://bknd01.jmonkeyengine.org/**', route => {
             const url = new URL(route.request().url());
-            const headers = {'Access-Control-Allow-Origin': base, 'Access-Control-Allow-Credentials': 'true'};
+            const headers = {'Access-Control-Allow-Origin': base, 'Access-Control-Allow-Credentials': 'true',
+                'Access-Control-Allow-Headers': 'X-CSRF-Token, Content-Type', 'Access-Control-Allow-Methods': 'GET, POST'};
+            if (route.request().method() === 'OPTIONS') return route.fulfill({status: 204, headers});
             let body = item, status = 200;
             if (url.pathname === '/admin/session') {
                 body = admin ? {authenticated: true, csrfToken: 'test-csrf', login: 'moderator'} : {message: 'Login required'};
                 status = admin ? 200 : 401;
+            }
+            else if (url.pathname.endsWith('/staff-pick')) {
+                assert.equal(route.request().method(), 'POST');
+                assert.equal(route.request().headers()['x-csrf-token'], 'test-csrf');
+                item.staffPick = url.searchParams.get('staffPick') === 'true';
+                body = {staffPick: item.staffPick};
             }
             else if (url.pathname.endsWith('/snapshots')) body = {latestSnapshotId: 2536, items: []};
             else if (url.pathname.endsWith('/tags')) body = {items: []};
@@ -69,6 +77,18 @@ test('artifact selection, copy, incompatible recipes and compact repository fall
         return {context, page};
     }
     try {
+        const moderator = await open({}, {admin: true});
+        await moderator.page.getByRole('button', {name: 'Mark as Staff Pick'}).click();
+        await moderator.page.locator('.library-detail-header .library-staff-pick').waitFor();
+        assert.equal(await moderator.page.locator('.library-card .library-staff-pick').count(), 1);
+        await moderator.page.getByRole('button', {name: 'Remove Staff Pick'}).click();
+        await moderator.page.locator('.library-detail-header .library-staff-pick').waitFor({state: 'detached'});
+        assert.equal(await moderator.page.locator('.library-card .library-staff-pick').count(), 0);
+        await moderator.context.close();
+        const visitor = await open({staffPick: true});
+        assert.equal(await visitor.page.locator('.library-detail-header .library-staff-pick').count(), 1);
+        assert.equal(await visitor.page.locator('.library-moderation').count(), 0);
+        await visitor.context.close();
         const {context, page} = await open();
         const install = page.locator('.library-install');
         const inputs = install.getByRole('checkbox');
